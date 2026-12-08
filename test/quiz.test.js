@@ -12,6 +12,8 @@ const questions = [
   ['Q2', '단원', '단답', '', '', '', '', 'A | 에이', '단답 해설', '단답'],
   ['Q3', '단원', '서술', '', '', '', '', '모범답안', '채점 기준', '서술'],
 ];
+const headers = ['ID', '단원', '문제', '보기1', '보기2', '보기3', '보기4', '정답', '해설', '유형'];
+const fiveChoice = ['Q4', '단원', '다섯 보기', '가', '나', '다', '라', 5, '해설', '객관식', '마'];
 const requestId = 'a3723913-dc2e-469d-a38e-ad9589a4f438';
 const entries = [
   { questionId: 'Q1', answer: '1. 가' },
@@ -26,17 +28,31 @@ test('시트 세 유형과 빈 행을 읽고 잘못된 행 번호를 알려 준�
   assert.throws(() => parseQuestions([['Q1']]), /2행/);
 });
 
+test('4지선다와 5지선다를 섞고 보기5가 없는 행의 정답 5를 거부한다', () => {
+  const fiveHeaders = [...headers, '보기5'];
+  const [four, five] = parseQuestions([questions[0], fiveChoice], fiveHeaders);
+  assert.equal(four.o.length, 4);
+  assert.deepEqual(five.o, ['가', '나', '다', '라', '마']);
+  assert.equal(five.a, 4);
+  assert.throws(() => parseQuestions([fiveChoice.slice(0, 10)], fiveHeaders), /2행.*1~4/);
+  assert.throws(() => parseQuestions([fiveChoice.with(7, 6)], fiveHeaders), /2행.*1~5/);
+  assert.throws(() => parseQuestions([fiveChoice.with(5, '')], fiveHeaders), /보기1~4/);
+  const insertAfterFourth = row => [...row.slice(0, 7), row[10] ?? '', ...row.slice(7, 10)];
+  assert.deepEqual(parseQuestions([questions[0], fiveChoice].map(insertAfterFourth), insertAfterFourth(fiveHeaders)), [four, five]);
+  assert.deepEqual(parseQuestions([[...questions[0], '별도 메모']], [...headers, '메모']), [four]);
+});
+
 test('오답 필터, 원자적 저장, 응답 유실 및 중복 재시도', async () => {
   let namedRanges = [];
   let writes = 0;
   const sheet = new QuizSheet('test-sheet', { async request({ url, data }) {
     if (url.includes('values:batchGet')) {
       const ranges = new URL(url).searchParams.getAll('ranges');
-      assert.equal(ranges[0], "'문제'!A2:J");
-      const valueRanges = [{ values: questions }];
+      assert.equal(ranges[0], "'문제'!A1:K");
+      const valueRanges = [{ values: [[...headers, '보기5'], ...questions, fiveChoice] }];
       if (ranges.length === 2) {
         assert.equal(ranges[1], "'오답노트'!B2:B");
-        valueRanges.push({ values: [['Q1'], ['Q1'], ['missing']] });
+        valueRanges.push({ values: [['Q1'], ['Q1'], ['Q4'], ['missing']] });
       }
       return { data: { valueRanges } };
     }
@@ -48,15 +64,17 @@ test('오답 필터, 원자적 저장, 응답 유실 및 중복 재시도', asyn
       assert.match(rows[0][0], /^\d{4}-\d\d-\d\d \d\d:\d\d$/);
       assert.deepEqual(rows[0].slice(1), ['Q1', '선택', '1. 가', '3. 다', '선택 해설']);
       assert.deepEqual(rows[1].slice(1), ['Q3', '서술', '=내 답', '모범답안', '근거가 부족함']);
+      assert.deepEqual(rows[2].slice(1), ['Q4', '다섯 보기', '2. 나', '5. 마', '해설']);
       namedRanges = [marker.addNamedRange.namedRange];
       throw new Error('response lost after commit');
     }
     return { data: { sheets: [{ properties: { title: '오답노트', sheetId: 0 } }], namedRanges } };
   } });
-  assert.deepEqual((await sheet.getQuestions(true)).map(q => q.id), ['Q1']);
+  assert.deepEqual((await sheet.getQuestions(true)).map(q => q.id), ['Q1', 'Q4']);
   await assert.rejects(sheet.appendWrongAnswers(requestId, [{ questionId: 'X', answer: 'x' }]), /없는 ID/);
-  await sheet.appendWrongAnswers(requestId, entries);
-  await sheet.appendWrongAnswers(requestId, entries);
+  const answers = [...entries, { questionId: 'Q4', answer: '2. 나' }];
+  await sheet.appendWrongAnswers(requestId, answers);
+  await sheet.appendWrongAnswers(requestId, answers);
   assert.equal(writes, 1);
   await assert.rejects(sheet.appendWrongAnswers(requestId, [entries[0]]), /다른 답안/);
 });

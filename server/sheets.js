@@ -6,14 +6,17 @@ const timestamp = new Intl.DateTimeFormat('sv-SE', {
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
 
-export function parseQuestions(rows) {
+export function parseQuestions(rows, headers = []) {
+  // Keep the existing A:J layout. 보기5 can be appended or inserted after 보기4.
+  const fifthColumn = headers.findIndex((name, index) => index >= 7 && /^보기\s*5$/.test(String(name).trim()));
+  const detailColumns = [7, 8, 9, 10].filter(index => index !== fifthColumn);
   const questions = [];
   const seen = new Set();
   for (const [index, row] of rows.entries()) {
-    const cells = row.map(value => String(value ?? '').trim());
+    const cells = row.slice(0, fifthColumn < 0 ? 10 : 11).map(value => String(value ?? '').trim());
     if (!cells.some(Boolean)) continue;
     const [id, u, q] = cells;
-    const [a = '', e = '', type] = cells.slice(7);
+    const [a, e, type] = detailColumns.map(index => cells[index] ?? '');
     const t = types.get(type);
     const invalid = reason => new Error('문제 탭 ' + (index + 2) + '행: ' + reason);
     if (!id || !q || !a || !t) throw invalid('ID, 문제, 정답, 유형을 확인하세요.');
@@ -22,8 +25,12 @@ export function parseQuestions(rows) {
     const item = { id, u, q, t, e, a };
     if (t === 'mc') {
       item.o = cells.slice(3, 7);
-      if (item.o.length !== 4 || item.o.some(option => !option) || !/^[1-4]$/.test(a)) {
-        throw invalid('보기 네 개와 1~4 사이의 정답 번호가 필요합니다.');
+      if (item.o.length !== 4 || item.o.some(option => !option)) {
+        throw invalid('보기1~4를 모두 입력하세요.');
+      }
+      if (fifthColumn !== -1 && cells[fifthColumn]) item.o.push(cells[fifthColumn]);
+      if (!/^[1-5]$/.test(a) || Number(a) > item.o.length) {
+        throw invalid('정답 번호는 1~' + item.o.length + ' 사이여야 합니다.');
       }
       item.a = Number(a) - 1;
     }
@@ -47,10 +54,11 @@ export class QuizSheet {
   }
 
   async getQuestions(wrongOnly = false) {
-    const ranges = new URLSearchParams({ ranges: "'문제'!A2:J" });
+    const ranges = new URLSearchParams({ ranges: "'문제'!A1:K" });
     if (wrongOnly) ranges.append('ranges', "'오답노트'!B2:B");
     const { valueRanges } = await this.request('/values:batchGet?' + ranges);
-    const questions = parseQuestions(valueRanges[0].values ?? []);
+    const [headers = [], ...rows] = valueRanges[0].values ?? [];
+    const questions = parseQuestions(rows, headers);
     if (!wrongOnly) return questions;
     const ids = new Set((valueRanges[1].values ?? []).map(row => String(row[0] ?? '').trim()));
     return questions.filter(question => ids.has(question.id));
