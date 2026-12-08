@@ -1,24 +1,30 @@
-<!--
-  채팅창 문제풀이 화면
-  Claude 채팅창 안에 띄우는 HTML 조각이다. 단독 HTML 파일로 열면 동작하지 않는다.
-  - 색과 여백은 채팅창이 주는 CSS 변수(--text-primary, --border 등)를 쓴다.
-  - 아이콘은 채팅창에 미리 들어 있는 Tabler 아이콘 폰트를 쓴다.
-  - sendPrompt(text)는 채팅창이 제공하는 함수로, text를 사용자 메시지로 보낸다.
-  - ALL 목록은 Claude가 구글 시트 '문제' 탭을 읽을 때마다 새로 채운다. 아래 값은 샘플이다.
--->
+<!-- Claude는 아래 ALL에 시트 문제를 넣고, ChatGPT는 get_quiz 결과로 같은 화면을 연다. -->
+<style>
+.quiz .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+[data-quiz-app] { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
+[data-quiz-app] body { margin: 0; padding: 12px; }
+[data-quiz-app] button, [data-quiz-app] input, [data-quiz-app] textarea {
+  font: inherit; color: inherit; background: Canvas; border: 1px solid GrayText;
+  border-radius: 8px; padding: 6px 10px;
+}
+[data-quiz-app] button:enabled { cursor: pointer; }
+</style>
+<div class="quiz">
 <h2 class="sr-only">시트에서 불러온 객관식, 단답식, 서술형 문제를 풀고 채점하며, 서술형 채점과 오답 기록을 한 번에 요청하는 화면</h2>
-<p id="prog" style="margin:0;font-size:13px;color:var(--text-secondary)"></p>
-<div style="height:4px;background:var(--border);border-radius:2px;margin:6px 0 14px;overflow:hidden"><div id="fill" style="height:100%;width:0;background:var(--text-primary);transition:width .25s"></div></div>
+<p id="prog" style="margin:0;font-size:13px;color:var(--text-secondary, GrayText)"></p>
+<div style="height:4px;background:var(--border, GrayText);border-radius:2px;margin:6px 0 14px;overflow:hidden"><div id="fill" style="height:100%;width:0;background:var(--text-primary, CanvasText);transition:width .25s"></div></div>
 <p id="q" style="margin:0 0 12px;font-size:17px;font-weight:500;line-height:1.5"></p>
 <div id="o" style="display:flex;flex-direction:column;gap:6px"></div>
 <div id="fb"></div>
 <div id="act" style="margin-top:12px;display:flex;flex-wrap:wrap;gap:8px"></div>
 <div id="memoBox" style="margin-top:14px">
-<label for="memo" style="display:block;font-size:13px;color:var(--text-secondary);margin-bottom:4px">메모 · 나중에 클로드에게 물어볼 내용</label>
+<label for="memo" style="display:block;font-size:13px;color:var(--text-secondary, GrayText);margin-bottom:4px">메모 · 나중에 채팅에서 물어볼 내용</label>
 <textarea id="memo" rows="2" style="width:100%;box-sizing:border-box;resize:vertical;font:inherit;font-size:14px" placeholder="궁금한 점을 적어두세요"></textarea>
 </div>
+<p id="sendStatus" role="status"></p>
+</div>
 <script>
-const ALL=[
+let ALL=[
 {id:"Q001",t:"mc",u:"마케팅",q:"마케팅 믹스 4P에 속하지 않는 것은?",o:["Product","Price","People","Promotion"],a:2,e:"4P는 Product, Price, Place, Promotion이다. People은 서비스 마케팅의 7P에서 추가되는 요소다."},
 {id:"Q002",t:"mc",u:"스폰서십",q:"'스포츠를 통한 마케팅'의 예로 알맞은 것은?",o:["구단의 시즌권 판매","기업의 대회 후원","구단의 유니폼 판매","경기장 입장권 할인"],a:1,e:"기업이 스포츠를 수단으로 자기 브랜드를 알리는 경우다. 나머지는 스포츠 상품 자체를 파는 '스포츠의 마케팅'이다."},
 {id:"Q003",t:"mc",u:"스폰서십",q:"IOC의 최상위 글로벌 후원 프로그램은?",o:["TOP","FFP","VAR","FA"],a:0,e:"TOP(The Olympic Partner) 프로그램이다. FFP는 축구의 재정적 페어플레이 규정이다."},
@@ -29,14 +35,14 @@ const $=id=>document.getElementById(id);
 const el=(t,css,txt)=>{const n=document.createElement(t);if(css)n.style.cssText=css;if(txt!=null)n.textContent=txt;return n};
 const mix=a=>{const b=a.slice();for(let i=b.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]]}return b};
 const btn=(t,f)=>{const b=el('button','',t);b.onclick=f;return b};
-const icon=(n,c)=>{const s=el('i','margin-left:auto;font-size:18px;color:'+c);s.className='ti ti-'+n;s.setAttribute('aria-hidden','true');return s};
+const icon=(n,c)=>{const s=el('span','margin-left:auto;font-size:18px;color:'+c,n==='check'?'✓':'✕');s.setAttribute('aria-hidden','true');return s};
 const norm=s=>String(s).normalize('NFC').toLowerCase().replace(/\s+/g,'');
 const mine=(x,r)=>x.t==='mc'?(r.k+1)+'. '+x.o[r.k]:r.txt;
 const right=x=>x.t==='mc'?(x.a+1)+'. '+x.o[x.a]:x.t==='short'?x.a[0]:x.a;
-let deck=[],i=0,log=[],pending=[],memos={},last={},essays={},asked=false;
+let deck=[],i=0,log=[],pending=[],memos=Object.create(null),last=Object.create(null),essays=Object.create(null),asked=false;
 const memo=$('memo');
 memo.addEventListener('input',()=>{const x=deck[i];if(!x)return;memos[x.id]=memo.value;asked=false});
-function begin(d){deck=mix(d);i=0;log=[];show()}
+function begin(d){$('sendStatus').textContent='';deck=mix(d);i=0;log=[];show()}
 function show(){
 $('fb').replaceChildren();$('act').replaceChildren();
 $('fill').style.width=(deck.length?i/deck.length*100:0)+'%';
@@ -50,15 +56,15 @@ const long=x.t==='essay';
 const f=el(long?'textarea':'input',long?'width:100%;box-sizing:border-box;resize:vertical;font:inherit;font-size:15px':'flex:1;min-width:0');
 f.id='ans';if(long)f.rows=5;else{f.type='text';f.autocomplete='off'}
 f.placeholder=long?'답안을 쓰세요':'답을 입력하세요';
-const err=el('p','margin:4px 0 0;font-size:13px;color:var(--text-danger)');
+const err=el('p','margin:4px 0 0;font-size:13px;color:var(--text-danger, light-dark(#9b2020, #ff9898))');
 const go=btn(long?'제출':'확인',()=>submit(f,go,err));
 f.addEventListener('input',()=>{err.textContent=''});
 if(!long)f.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();submit(f,go,err)}});
 const row=el('div',long?'display:flex;flex-direction:column;gap:8px;align-items:flex-start':'display:flex;gap:8px');
 row.append(f,go);$('o').replaceChildren(row,err);f.focus()}
 function feedback(color,title,lines){
-const fb=el('div','margin-top:12px;background:var(--bg-neutral);border-radius:var(--radius);padding:10px 12px;font-size:14px;line-height:1.6');
-fb.append(el('p','margin:0 0 4px;font-weight:500;color:'+color,title),...lines.filter(Boolean).map(t=>el('p','margin:0;color:var(--text-secondary)',t)));
+const fb=el('div','margin-top:12px;background:var(--bg-neutral, light-dark(#f4f4f4, #262626));border-radius:var(--radius, 8px);padding:10px 12px;font-size:14px;line-height:1.6');
+fb.append(el('p','margin:0 0 4px;font-weight:500;color:'+color,title),...lines.filter(Boolean).map(t=>el('p','margin:0;color:var(--text-secondary, GrayText)',t)));
 $('fb').replaceChildren(fb);$('fill').style.width=((i+1)/deck.length*100)+'%';
 $('act').replaceChildren(btn(i===deck.length-1?'결과 보기':'다음',()=>{i++;show()}))}
 function pick(k){
@@ -66,52 +72,118 @@ if(log[i])return;
 const x=deck[i],ok=k===x.a;log[i]={ok,k};last[x.id]=log[i];
 if(!ok)pending.push(x.id+' | 내 답 '+(k+1)+'. '+x.o[k]);
 [...$('o').children].forEach((b,j)=>{b.onclick=null;b.style.cursor='default';
-if(j===x.a){b.style.border='1.5px solid var(--border-success)';b.style.color='var(--text-success)';b.append(icon('check','var(--text-success)'))}
-else if(j===k){b.style.border='1.5px solid var(--border-danger)';b.style.color='var(--text-danger)';b.append(icon('x','var(--text-danger)'))}});
-feedback(ok?'var(--text-success)':'var(--text-danger)',ok?'정답이에요.':'오답이에요. 정답은 '+(x.a+1)+'번이에요.',[x.e])}
+if(j===x.a){b.style.border='1.5px solid var(--border-success, light-dark(#17643a, #77dda2))';b.style.color='var(--text-success, light-dark(#17643a, #77dda2))';b.append(icon('check','var(--text-success, light-dark(#17643a, #77dda2))'))}
+else if(j===k){b.style.border='1.5px solid var(--border-danger, light-dark(#9b2020, #ff9898))';b.style.color='var(--text-danger, light-dark(#9b2020, #ff9898))';b.append(icon('x','var(--text-danger, light-dark(#9b2020, #ff9898))'))}});
+feedback(ok?'var(--text-success, light-dark(#17643a, #77dda2))':'var(--text-danger, light-dark(#9b2020, #ff9898))',ok?'정답이에요.':'오답이에요. 정답은 '+(x.a+1)+'번이에요.',[x.e])}
 function submit(f,go,err){
 if(log[i])return;
 const x=deck[i],v=f.value.trim();
 if(!v){err.textContent=x.t==='essay'?'답안을 쓴 뒤 제출하세요.':'답을 입력하세요.';f.focus();return}
 f.readOnly=true;go.remove();
 if(x.t==='essay'){log[i]={ok:null,txt:v};last[x.id]=log[i];essays[x.id]=v;
-feedback('var(--text-primary)','제출했어요.',['결과 화면에서 오답 기록과 함께 Claude에게 채점을 받을 수 있어요.']);return}
+feedback('var(--text-primary, CanvasText)','제출했어요.',['결과 화면에서 오답 기록과 함께 채점을 요청할 수 있어요.']);return}
 const ok=x.a.some(c=>norm(c)===norm(v));log[i]={ok,txt:v};last[x.id]=log[i];
-f.style.border='1.5px solid '+(ok?'var(--border-success)':'var(--border-danger)');f.style.color=ok?'var(--text-success)':'var(--text-danger)';
+f.style.border='1.5px solid '+(ok?'var(--border-success, light-dark(#17643a, #77dda2))':'var(--border-danger, light-dark(#9b2020, #ff9898))');f.style.color=ok?'var(--text-success, light-dark(#17643a, #77dda2))':'var(--text-danger, light-dark(#9b2020, #ff9898))';
 if(!ok)pending.push(x.id+' | 내 답 '+v);
-feedback(ok?'var(--text-success)':'var(--text-danger)',ok?'정답이에요.':'오답이에요. 정답은 '+x.a[0]+'예요.',[x.a.length>1?'인정하는 답: '+x.a.join(', '):'',x.e])}
+feedback(ok?'var(--text-success, light-dark(#17643a, #77dda2))':'var(--text-danger, light-dark(#9b2020, #ff9898))',ok?'정답이에요.':'오답이에요. 정답은 '+x.a[0]+'예요.',[x.a.length>1?'인정하는 답: '+x.a.join(', '):'',x.e])}
+const chatGptWidget = document.documentElement.hasAttribute('data-quiz-app');
+let lastBatch = null;
+
+async function sendQuizMessage(text) {
+  if (typeof window.openai?.sendFollowUpMessage === 'function') {
+    await window.openai.sendFollowUpMessage({ prompt: text });
+  } else if (typeof sendPrompt === 'function') {
+    await sendPrompt(text);
+  } else {
+    throw new Error('채팅 연결을 찾을 수 없어요.');
+  }
+}
+
+async function sendFromResult(button, text, successLabel, onSent) {
+  const buttons = Array.from($('act').querySelectorAll('button:enabled'));
+  for (const item of buttons) item.disabled = true;
+  $('sendStatus').textContent = '보내는 중…';
+  try {
+    await sendQuizMessage(text);
+    onSent();
+    button.textContent = successLabel;
+    $('sendStatus').textContent = successLabel;
+  } catch {
+    $('sendStatus').textContent = '메시지를 보내지 못했어요. 버튼을 눌러 다시 보내세요.';
+    button.disabled = false;
+  } finally {
+    for (const item of buttons) {
+      if (item !== button) item.disabled = false;
+    }
+  }
+}
+
 function result(){
 const auto=deck.map((x,k)=>k).filter(k=>deck[k].t!=='essay'),okN=auto.filter(k=>log[k].ok).length;
 const wr=auto.filter(k=>!log[k].ok).map(k=>deck[k]),es=ALL.filter(x=>essays[x.id]);
 $('memoBox').style.display='none';$('prog').textContent='결과';$('fill').style.width='100%';
 const head=[];
 if(auto.length)head.push(el('span','font-size:32px;font-weight:500;letter-spacing:-.02em',okN+' / '+auto.length));
-head.push(el('span','font-size:14px;font-weight:400;color:var(--text-secondary);margin-left:'+(auto.length?'10px':'0'),[auto.length?(wr.length?wr.length+'문제 틀렸어요':'모두 맞혔어요'):'',es.length?'서술형 '+es.length+'개 채점 대기':''].filter(Boolean).join(' · ')));
+head.push(el('span','font-size:14px;font-weight:400;color:var(--text-secondary, GrayText);margin-left:'+(auto.length?'10px':'0'),[auto.length?(wr.length?wr.length+'문제 틀렸어요':'모두 맞혔어요'):'',es.length?'서술형 '+es.length+'개 채점 대기':''].filter(Boolean).join(' · ')));
 $('q').replaceChildren(...head);
-const rows=wr.map(x=>{const r=log[deck.indexOf(x)];const d=el('div','border-top:0.5px solid var(--border);padding:8px 0;font-size:14px;line-height:1.5');
-d.append(el('div','font-weight:500',x.q),el('div','color:var(--text-danger)','내 답 '+mine(x,r)),el('div','color:var(--text-success)','정답 '+right(x)));return d});
-const sec=(t,list,f)=>{if(!list.length)return;rows.push(el('div','border-top:0.5px solid var(--border);padding:8px 0 0;font-size:13px;color:var(--text-secondary)',t));list.forEach(x=>{const d=el('div','font-size:14px;line-height:1.5;padding:4px 0');d.append(el('span','font-weight:500',x.q+' '),el('span','color:var(--text-secondary)','— '+f(x)));rows.push(d)})};
-sec('서술형 '+es.length+'개 · Claude 채점 대기',es,x=>essays[x.id]);
+const rows=wr.map(x=>{const r=log[deck.indexOf(x)];const d=el('div','border-top:0.5px solid var(--border, GrayText);padding:8px 0;font-size:14px;line-height:1.5');
+d.append(el('div','font-weight:500',x.q),el('div','color:var(--text-danger, light-dark(#9b2020, #ff9898))','내 답 '+mine(x,r)),el('div','color:var(--text-success, light-dark(#17643a, #77dda2))','정답 '+right(x)));return d});
+const sec=(t,list,f)=>{if(!list.length)return;rows.push(el('div','border-top:0.5px solid var(--border, GrayText);padding:8px 0 0;font-size:13px;color:var(--text-secondary, GrayText)',t));list.forEach(x=>{const d=el('div','font-size:14px;line-height:1.5;padding:4px 0');d.append(el('span','font-weight:500',x.q+' '),el('span','color:var(--text-secondary, GrayText)','— '+f(x)));rows.push(d)})};
+sec('서술형 '+es.length+'개 · 채점 대기',es,x=>essays[x.id]);
 const ms=ALL.filter(x=>(memos[x.id]||'').trim());
 sec('메모 '+ms.length+'개',ms,x=>memos[x.id].trim());
 $('o').replaceChildren(...rows);
 const a=[];
 if(es.length||pending.length){
 const label=es.length&&pending.length?'서술형 채점 + 오답 기록 ↗':es.length?'서술형 채점받기 ↗':'오답노트에 기록 ('+pending.length+'개) ↗';
-const sb=btn(label,()=>{
-const parts=[];
-if(pending.length)parts.push('[오답 기록]\n'+pending.join('\n'));
-if(es.length)parts.push('[서술형 채점] 부족한 답은 오답노트에도 기록\n\n'+es.map(x=>'['+x.id+'] '+x.q+'\n모범답안: '+x.a+'\n'+x.e+'\n내 답: '+essays[x.id]).join('\n\n'));
-sendPrompt('채점하고 오답노트에 한 번에 기록해줘\n\n'+parts.join('\n\n'));
-pending=[];essays={};sb.textContent='요청 보냄';sb.onclick=null});
+const sb = btn(label, async () => {
+  const parts = [];
+  if (pending.length) parts.push('[오답 기록]\n' + pending.join('\n'));
+  if (es.length) parts.push('[서술형 채점] 부족한 답은 오답노트에도 기록\n\n' + es.map(x =>
+    '[' + x.id + '] ' + x.q + '\n모범답안: ' + x.a + '\n' + x.e + '\n내 답: ' + essays[x.id]
+  ).join('\n\n'));
+  let message = '채점하고 오답노트에 한 번에 기록해줘\n\n' + parts.join('\n\n');
+  if (chatGptWidget) {
+    if (lastBatch?.message !== message) lastBatch = { message, id: crypto.randomUUID() };
+    message += '\n\nappend_wrong_answers의 requestId: ' + lastBatch.id;
+  }
+  await sendFromResult(sb, message, '요청 보냄', () => {
+    pending = [];
+    essays = Object.create(null);
+    lastBatch = null;
+  });
+});
 a.push(sb)}
-if(ms.length){const qb=btn(asked?'질문 보냄':'메모로 질문하기 ('+ms.length+'개) ↗',()=>{if(asked)return;asked=true;
-sendPrompt('문제 메모 질문\n\n'+ms.map(x=>{const r=last[x.id];let s='['+x.id+'] '+x.q+'\n';
-if(x.t==='mc')s+='보기: '+x.o.map((t,k)=>(k+1)+'. '+t).join(' / ')+'\n정답: '+(x.a+1);
-else if(x.t==='short')s+='정답: '+x.a.join(' / ');else s+='모범답안: '+x.a;
-return s+(r?'\n내 답: '+mine(x,r):'')+'\n메모: '+memos[x.id].trim()}).join('\n\n'));qb.textContent='질문 보냄'});a.push(qb)}
+if (ms.length) {
+  const qb = btn(asked ? '질문 보냄' : '메모로 질문하기 (' + ms.length + '개) ↗', async () => {
+    const message = '문제 메모 질문\n\n' + ms.map(x => {
+      const r = last[x.id];
+      const answer = x.t === 'mc' ? '보기: ' + x.o.map((t,k) => (k+1) + '. ' + t).join(' / ') + '\n정답: ' + (x.a+1)
+        : x.t === 'short' ? '정답: ' + x.a.join(' / ') : '모범답안: ' + x.a;
+      return '[' + x.id + '] ' + x.q + '\n' + answer + (r ? '\n내 답: ' + mine(x,r) : '') + '\n메모: ' + memos[x.id].trim();
+    }).join('\n\n');
+    await sendFromResult(qb, message, '질문 보냄', () => { asked = true });
+  });
+  qb.disabled = asked;
+  a.push(qb);
+}
 if(wr.length)a.push(btn('틀린 문제 다시 풀기',()=>begin(wr)));
 a.push(btn('처음부터',()=>begin(ALL)));
 $('act').replaceChildren(...a)}
-begin(ALL);
+if (chatGptWidget) {
+  $('memoBox').style.display = 'none';
+  $('prog').textContent = '문제를 불러오는 중…';
+  function loadOutput(output) {
+    if (!Array.isArray(output?.questions)) return;
+    window.removeEventListener('openai:set_globals', onGlobals);
+    ALL = output.questions;
+    if (ALL.length) begin(ALL);
+    else $('prog').textContent = '풀 문제가 없어요.';
+  }
+  function onGlobals(event) { loadOutput(event.detail?.globals?.toolOutput) }
+  window.addEventListener('openai:set_globals', onGlobals);
+  loadOutput(window.openai?.toolOutput);
+} else {
+  begin(ALL);
+}
 </script>
