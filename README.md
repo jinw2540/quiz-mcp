@@ -10,16 +10,32 @@
 |---|---|
 | 구글 시트 | '문제' 탭에 문제를 두고, '오답노트' 탭에 틀린 문제를 쌓는다 |
 | Claude (Google Sheets 커넥터, MCP) | 시트를 읽어 화면을 띄우고, 화면이 보낸 메시지를 받아 시트에 기록한다 |
+| `skill/quiz-sheet/SKILL.md` | Claude가 시트 주소를 받고, 문제를 화면에 넣고, 오답을 기록하는 방법을 적은 스킬 |
 | ChatGPT 앱 (`server/index.js`) | Google Sheets API로 문제를 읽고 오답을 기록하는 MCP 도구와 퀴즈 화면을 제공한다 |
 | `widget/quiz-widget.html` | 채팅창 안에서 돌아가는 문제풀이 화면 |
 
 ## 작동 흐름
 
-1. "문제 풀래"라고 하면 Claude는 기존 Google Sheets 커넥터를 사용하고, ChatGPT는 `get_quiz`를 호출한다. "오답만 풀래"는 오답노트의 문제 ID로 목록을 좁힌다.
-2. Claude는 읽은 문제를 위젯의 `ALL`에 넣는다. ChatGPT 위젯은 도구 결과의 `questions`를 받으면 시작한다.
+1. "문제 풀래"라고 하면 Claude는 `quiz-sheet` 스킬에 따라 사용자가 붙여넣은 시트 주소로 Google Sheets 커넥터를 사용하고, ChatGPT는 `get_quiz`를 호출한다. "오답만 풀래"는 오답노트의 문제 ID로 목록을 좁힌다.
+2. Claude는 읽은 문제를 위젯의 `/*QUESTIONS*/`와 `/*END*/` 사이에 넣는다. ChatGPT 위젯은 도구 결과의 `questions`를 받으면 시작한다.
 3. 화면은 문제 순서를 섞고 객관식과 단답을 바로 채점한다.
 4. 결과 화면에서 버튼을 누르면 채팅으로 서술형 채점과 오답 기록을 요청한다. Claude에서는 `sendPrompt`, ChatGPT에서는 `sendFollowUpMessage`를 사용한다.
 5. 채팅에서 서술형을 채점하고 틀린 답을 오답노트에 한 번에 적는다. ChatGPT는 `append_wrong_answers`를 호출한다. 위젯의 ‘요청 보냄’은 채팅으로 전송한 시점에 표시되고 저장 결과는 채팅에서 확인한다.
+
+## Claude에 연결하기
+
+1. Claude 설정에서 Google Sheets 커넥터를 연결하고, 스킬에 필요한 코드 실행 기능을 켠다.
+2. Node.js 22 이상에서 저장소 루트에 아래 명령을 실행해 스킬 파일 `dist/quiz-sheet.zip`을 만든다. 추가로 설치할 패키지는 없다.
+
+```sh
+npm run pack:skill
+```
+
+3. Claude 설정의 스킬 메뉴에서 `dist/quiz-sheet.zip`을 올린다.
+4. 구글 시트를 하나 만들고 주소를 복사한다. 빈 시트여도 된다. "문제 풀래"라고 하면 Claude가 주소를 묻고, '문제'와 '오답노트' 탭이나 머리글이 없으면 만들어 줄지 묻는다.
+5. 매번 주소를 붙여넣지 않으려면 Claude 프로젝트를 만들어 지침에 `퀴즈 시트: <주소>`를 넣고, 그 프로젝트에서 대화한다.
+
+시트 주소는 저장소에 들어가지 않는다. 스킬을 받은 사람은 각자 자기 시트 주소를 붙여넣으면 된다.
 
 ## ChatGPT에 연결하기
 
@@ -97,6 +113,8 @@ npm start
 - `t`: `mc`(객관식), `short`(단답), `essay`(서술)
 - `a`: 객관식은 0부터 센 정답 번호 (시트의 3번 → 2), 단답은 인정할 답 배열, 서술은 모범답안 문자열
 - `o`: 객관식에만 있다
+
+Claude는 위젯의 `/*QUESTIONS*/`와 `/*END*/` 사이를 이 형식의 JSON 배열로 바꾼다. 문제에 `</script>`가 들어 있어도 화면이 깨지지 않도록 문자열 안의 `<`는 `<`로 쓴다.
 
 ### 상태
 

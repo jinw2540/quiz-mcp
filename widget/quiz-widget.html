@@ -1,4 +1,4 @@
-<!-- Claude는 아래 ALL에 시트 문제를 넣고, ChatGPT는 get_quiz 결과로 같은 화면을 연다. -->
+<!-- Claude는 아래 ALL의 QUESTIONS 표시와 END 표시 사이를 시트 문제의 JSON 배열로 바꾸고, ChatGPT는 get_quiz 결과로 같은 화면을 연다. -->
 <style>
 .quiz .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 [data-quiz-app] { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
@@ -24,12 +24,12 @@
 <p id="sendStatus" role="status"></p>
 </div>
 <script>
-let ALL=[
+let ALL=/*QUESTIONS*/[
 {id:"Q001",t:"mc",u:"마케팅",q:"마케팅 믹스 4P에 속하지 않는 것은?",o:["Product","Price","People","Promotion"],a:2,e:"4P는 Product, Price, Place, Promotion이다. People은 서비스 마케팅의 7P에서 추가되는 요소다."},
 {id:"Q002",t:"mc",u:"스폰서십",q:"'스포츠를 통한 마케팅'의 예로 알맞은 것은?",o:["구단의 시즌권 판매","기업의 대회 후원","구단의 유니폼 판매","경기장 입장권 할인"],a:1,e:"기업이 스포츠를 수단으로 자기 브랜드를 알리는 경우다. 나머지는 스포츠 상품 자체를 파는 '스포츠의 마케팅'이다."},
 {id:"Q003",t:"mc",u:"스폰서십",q:"IOC의 최상위 글로벌 후원 프로그램은?",o:["TOP","FFP","VAR","FA"],a:0,e:"TOP(The Olympic Partner) 프로그램이다. FFP는 축구의 재정적 페어플레이 규정이다."},
 {id:"Q004",t:"short",u:"스폰서십",q:"공식 후원 계약 없이 대회와 관련된 것처럼 보이게 해서 홍보 효과를 노리는 마케팅 기법은?",a:["앰부시 마케팅","매복 마케팅","ambush marketing"],e:"공식 후원사가 아닌 기업이 대회의 이미지를 빌려 후원사처럼 보이게 하는 기법이다. 매복 마케팅이라고도 한다."},
-{id:"Q005",t:"essay",u:"스폰서십",q:"기업이 스포츠 스폰서십을 하는 목적을 두 가지 이상 서술하시오.",a:"브랜드 인지도를 높이고, 스포츠의 긍정적인 이미지를 기업 브랜드로 옮겨오려는 목적이 있다. 또한 제품 판매를 늘리고, 경기장에서 고객과 거래처를 접대하며, 직원의 소속감을 높이는 데에도 활용한다.",e:"채점 기준: 목적 2가지 이상을 써야 한다. 각 목적이 기업에 왜 도움이 되는지 이유가 있으면 좋다."}];
+{id:"Q005",t:"essay",u:"스폰서십",q:"기업이 스포츠 스폰서십을 하는 목적을 두 가지 이상 서술하시오.",a:"브랜드 인지도를 높이고, 스포츠의 긍정적인 이미지를 기업 브랜드로 옮겨오려는 목적이 있다. 또한 제품 판매를 늘리고, 경기장에서 고객과 거래처를 접대하며, 직원의 소속감을 높이는 데에도 활용한다.",e:"채점 기준: 목적 2가지 이상을 써야 한다. 각 목적이 기업에 왜 도움이 되는지 이유가 있으면 좋다."}]/*END*/;
 const TL={mc:'객관식',short:'단답',essay:'서술'};
 const $=id=>document.getElementById(id);
 const el=(t,css,txt)=>{const n=document.createElement(t);if(css)n.style.cssText=css;if(txt!=null)n.textContent=txt;return n};

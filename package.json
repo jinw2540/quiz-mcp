@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node server/index.js",
+    "pack:skill": "node scripts/pack-skill.mjs",
     "test": "node --test"
   },
   "dependencies": {
