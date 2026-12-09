@@ -79,6 +79,19 @@ test('오답 필터, 원자적 저장, 응답 유실 및 중복 재시도', asyn
   await assert.rejects(sheet.appendWrongAnswers(requestId, [entries[0]]), /다른 답안/);
 });
 
+test('연결된 시트의 제목과 주소를 알려 주고, 읽지 못해도 주소는 돌려준다', async () => {
+  const url = 'https://docs.google.com/spreadsheets/d/test-sheet/edit';
+  const requested = [];
+  const sheet = new QuizSheet('test-sheet', { async request(options) {
+    requested.push(options.url);
+    return { data: { properties: { title: '문제풀이 오답노트' } } };
+  } });
+  assert.deepEqual(await sheet.getInfo(), { title: '문제풀이 오답노트', url });
+  assert.deepEqual(requested, ['https://sheets.googleapis.com/v4/spreadsheets/test-sheet?fields=properties.title']);
+  const denied = new QuizSheet('test-sheet', { async request() { throw new Error('403'); } });
+  assert.deepEqual(await denied.getInfo(), { title: null, url });
+});
+
 test('OAuth로 보호된 HTTP MCP에서 도구와 위젯을 사용한다', async t => {
   const resource = new URL('https://127.0.0.1/mcp');
   const issuer = 'https://issuer.example';
@@ -91,6 +104,7 @@ test('OAuth로 보호된 HTTP MCP에서 도구와 위젯을 사용한다', async
   const sheet = {
     async getQuestions(wrongOnly) { calls.push(wrongOnly); return parseQuestions(questions); },
     async appendWrongAnswers(id, rows) { calls.push({ id, rows }); },
+    async getInfo() { calls.push('info'); return { title: '시트', url: 'https://docs.google.com/spreadsheets/d/x/edit' }; },
   };
   const listener = createApp({ sheet, issuer, resource, verifier }).listen(0, '127.0.0.1');
   t.after(() => listener.close());
@@ -114,12 +128,15 @@ test('OAuth로 보호된 HTTP MCP에서 도구와 위젯을 사용한다', async
   }));
   t.after(() => client.close());
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(tool => tool.name), ['get_quiz', 'append_wrong_answers']);
+  assert.deepEqual(tools.map(tool => tool.name), ['get_quiz', 'append_wrong_answers', 'get_sheet_info']);
   const { contents } = await client.readResource({ uri: tools[0]._meta['openai/outputTemplate'] });
   assert.match(contents[0].text, /<html lang="ko" data-quiz-app>/);
   const quiz = await client.callTool({ name: 'get_quiz', arguments: { wrongOnly: true } });
   assert.equal(quiz.structuredContent.questions.length, 3);
   const append = await client.callTool({ name: 'append_wrong_answers', arguments: { requestId, entries } });
   assert.match(append.content[0].text, /2건/);
-  assert.deepEqual(calls, [true, { id: requestId, rows: entries }]);
+  const info = await client.callTool({ name: 'get_sheet_info', arguments: {} });
+  assert.deepEqual(info.structuredContent, { title: '시트', url: 'https://docs.google.com/spreadsheets/d/x/edit' });
+  assert.match(info.content[0].text, /연결된 시트: 시트\nhttps:/);
+  assert.deepEqual(calls, [true, { id: requestId, rows: entries }, 'info']);
 });

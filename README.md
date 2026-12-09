@@ -11,7 +11,7 @@
 | 구글 시트 | '문제' 탭에 문제를 두고, '오답노트' 탭에 틀린 문제를 쌓는다 |
 | Claude (Google Sheets 커넥터, MCP) | 시트를 읽어 화면을 띄우고, 화면이 보낸 메시지를 받아 시트에 기록한다 |
 | `skill/quiz-sheet/SKILL.md` | Claude가 시트 주소를 받고, 문제를 화면에 넣고, 오답을 기록하는 방법을 적은 스킬 |
-| ChatGPT 앱 (`server/index.js`) | Google Sheets API로 문제를 읽고 오답을 기록하는 MCP 도구와 퀴즈 화면을 제공한다 |
+| ChatGPT 앱 (`server/index.js`) | Google Sheets API로 문제를 읽고(`get_quiz`) 오답을 기록하는(`append_wrong_answers`) MCP 도구와 퀴즈 화면을 제공한다. `get_sheet_info`는 연결된 시트의 제목과 주소를 알려 준다 |
 | `widget/quiz-widget.html` | 채팅창 안에서 돌아가는 문제풀이 화면 |
 
 ## 작동 흐름
@@ -177,6 +177,7 @@ Q004 | 내 답 매복광고
 
 - "문제 풀래": '문제' 탭 전체를 띄운다.
 - "오답만 풀래": '오답노트' 탭에 있는 문제만 띄운다.
+- "어느 시트에 연결돼 있어?": ChatGPT 앱은 `get_sheet_info`로 서버의 `SPREADSHEET_ID`가 가리키는 시트의 제목과 주소를 알려 준다. 제목을 읽지 못하면 주소만 알려 주는데, 대개 서비스 계정에 시트가 공유되지 않은 경우다.
 - 기록 요청에는 채팅에서 한 줄로 답하고, 서술형은 문제마다 점수와 부족한 점만 짧게 쓴다. 자세한 해설은 따로 물어볼 때만 준다.
 
 ## 한계

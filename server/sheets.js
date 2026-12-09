@@ -46,11 +46,22 @@ export function parseQuestions(rows, headers = []) {
 export class QuizSheet {
   constructor(spreadsheetId, auth) {
     this.base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(spreadsheetId);
+    this.url = 'https://docs.google.com/spreadsheets/d/' + encodeURIComponent(spreadsheetId) + '/edit';
     this.auth = auth;
   }
 
   async request(path, options = {}) {
     return (await this.auth.request({ url: this.base + path, ...options })).data;
+  }
+
+  async getInfo() {
+    try {
+      const { properties } = await this.request('?fields=properties.title');
+      return { title: properties.title, url: this.url };
+    } catch {
+      // 공유가 빠져 읽지 못해도 어느 시트를 확인해야 하는지는 알려 준다.
+      return { title: null, url: this.url };
+    }
   }
 
   async getQuestions(wrongOnly = false) {

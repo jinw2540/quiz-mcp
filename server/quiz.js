@@ -43,5 +43,20 @@ export function createQuizServer(sheet) {
     await sheet.appendWrongAnswers(requestId, entries);
     return { content: content('오답노트에 ' + entries.length + '건이 기록되어 있습니다.') };
   });
+
+  server.registerTool('get_sheet_info', {
+    title: '연결된 시트 확인',
+    description: '퀴즈가 문제를 읽고 오답을 기록하는 구글 시트의 제목과 주소를 알려 줍니다. 어느 시트에 연결되어 있는지 물으면 사용하세요.',
+    inputSchema: {},
+    outputSchema: { title: z.string().nullable(), url: z.string().url() },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    _meta: { securitySchemes },
+  }, async () => {
+    const info = await sheet.getInfo();
+    const text = info.title
+      ? '연결된 시트: ' + info.title + '\n' + info.url
+      : '연결된 시트 주소: ' + info.url + '\n시트 제목을 읽지 못했습니다. 서비스 계정이 이 시트에 편집자로 공유되어 있는지 확인하세요.';
+    return { structuredContent: info, content: content(text) };
+  });
   return server;
 }
