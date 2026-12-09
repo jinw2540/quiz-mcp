@@ -93,7 +93,8 @@ async function sendQuizMessage(text) {
   if (typeof window.openai?.sendFollowUpMessage === 'function') {
     await window.openai.sendFollowUpMessage({ prompt: text });
   } else if (typeof sendPrompt === 'function') {
-    await sendPrompt(text);
+    // Claude: 부르기만 한다. 돌려준 값을 기다리면 그 값이 끝나지 않을 때 버튼이 모두 잠긴다.
+    sendPrompt(text);
   } else {
     throw new Error('채팅 연결을 찾을 수 없어요.');
   }
